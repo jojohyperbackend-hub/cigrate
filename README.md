@@ -1,36 +1,189 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🚭 cigrate
 
-## Getting Started
+Cigrate adalah web app buat tracking konsumsi rokok harian + ngitung progress quit lo secara realtime.
+Stack utama: Next.js + Firebase Auth + Supabase (database + realtime subscription).
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 🔥 Features Breakdown
+
+### 1️⃣ CRUD Entries
+
+Fitur utama buat logging rokok harian.
+
+#### ✅ Create
+User bisa tambah entry lewat form dengan field:
+- `jumlah batang` → berapa batang hari itu
+- `timestamp` → otomatis tersimpan berdasarkan tanggal
+- `notes` → opsional, bisa isi alasan/stress/trigger
+
+Data langsung masuk ke Supabase dan update realtime.
+
+#### 📖 Read
+- Dashboard nampilin list entry per hari
+- Sorting by tanggal
+- Query difilter by `uid`
+- Realtime via Supabase subscription (kalau ada perubahan, auto refresh tanpa reload)
+
+#### ✏️ Update
+- Inline edit langsung di dashboard
+- User bisa ubah jumlah atau notes
+- Perubahan langsung reflect ke database & UI realtime
+
+#### 🗑 Delete
+- Delete entry pakai confirmation modal (biar gak salah hapus)
+- Setelah confirm, data dihapus dari Supabase
+- UI langsung update
+
+---
+
+### 📅 Calendar Stats
+
+Monthly calendar view buat visual tracking.
+
+- Setiap hari punya warna beda sesuai intensitas rokok
+  - 0 batang → hijau
+  - sedikit → kuning
+  - banyak → merah
+- Realtime update via Supabase subscription
+- Bisa langsung kelihatan pola habit lo per bulan
+
+---
+
+### 🌍 Public Profile + Quit %
+
+User punya public profile yang bisa diakses orang lain.
+
+#### 📊 Quit Percentage Formula
+
+```
+(hari dengan 0 batang / total hari tracking) × 100
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Contoh:
+- Tracking 30 hari
+- 12 hari gak ngerokok
+→ Quit % = 40%
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Semua ini realtime.
+Kalau user lagi update entry, profil publik langsung berubah tanpa reload.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## 🧱 Database Setup (Supabase)
 
-To learn more about Next.js, take a look at the following resources:
+Buka Supabase Dashboard → SQL Editor → paste query ini:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```sql
+create extension if not exists "uuid-ossp";
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+create table cigratelog (
+  id         uuid primary key default uuid_generate_v4(),
+  uid        text not null,
+  email      text not null,
+  username   text not null,
+  count      int  not null default 0,
+  notes      text,
+  smoked_at  date not null,
+  created_at timestamp with time zone default now()
+);
 
-## Deploy on Vercel
+-- Index biar query by uid & username cepet
+create index idx_cigratelog_uid      on cigratelog (uid);
+create index idx_cigratelog_username on cigratelog (username);
+create index idx_cigratelog_smoked_at on cigratelog (smoked_at);
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+-- RLS on tapi public bisa read (untuk public profile)
+alter table cigratelog enable row level security;
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+-- Siapapun bisa SELECT (public profile)
+create policy "public can read"
+  on cigratelog for select
+  using (true);
+
+-- Insert, update, delete hanya lewat service key (route.ts)
+-- Karena kita pakai SUPABASE_SERVICE_KEY di server, RLS di-bypass otomatis
+```
+
+---
+
+## ⚙️ Environment Variables
+
+Bikin file:
+
+```
+.env.local
+```
+
+Isi sesuai kebutuhan lo.
+
+Contoh `.env.local.example`:
+
+```env
+# Firebase
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=
+
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=
+SUPABASE_SERVICE_KEY=
+```
+
+⚠️ Jangan commit `.env.local` ke repo.
+
+---
+
+## 🛠 Cara Clone & Run Project
+
+```bash
+git clone https://github.com/jojohyperbackend-hub/cigrate.git
+
+cd cigrate
+npm install
+npm run dev
+```
+
+Buka:
+
+```
+http://localhost:3000
+```
+
+---
+
+## 🚀 Realtime Architecture (Singkatnya)
+
+- Firebase → Auth user
+- Supabase → Database + Realtime subscription
+- Server route pakai service key buat bypass RLS
+- Client subscribe ke perubahan table
+
+Jadi tiap ada perubahan data:
+- Dashboard update otomatis
+- Calendar update otomatis
+- Public profile update otomatis
+
+No manual refresh. Clean.
+
+---
+
+## 📌 Future Improvement (Optional)
+
+- Add streak counter 🔥
+- Add analytics chart (weekly average)
+- Add export CSV
+- Add dark mode
+
+---
+
+Kalau ada bug atau mau contribute, feel free bikin PR.
+
+# developer
+izzi van satoru => ziel
+jojo hyperbackend my second akun
+
